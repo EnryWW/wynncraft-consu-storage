@@ -12,7 +12,7 @@
 const CONFIG = {
   storageKey: "wynn-consumables-v1",
   speedFactor: 0.5,        // Speed: materials còn 1/2
-  round: Math.ceil,        // làm tròn lên khi giảm (7 → 4)
+  round: Math.floor,        // làm tròn lên khi giảm (7 → 4)
   maxTier: 3,
   types: {
     food:   { label: "Food",   icon: "🍖" },
