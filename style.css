@@ -165,8 +165,8 @@ main { padding: 18px 24px 100px; max-width: 1400px; margin: 0 auto; }
 .effects li { display: grid; grid-template-columns: 60px 1fr 60px; align-items: center; padding: 2px 0; }
 .effects li span { text-align: center; }
 .effects li b:last-child { text-align: right; }
-.effects .pos b { color: var(--green); }
-.effects .neg b { color: var(--red); }
+.effects b.pos { color: var(--green); }
+.effects b.neg { color: var(--red); }
 
 /* Materials + Ingredients */
 .recipe { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
@@ -343,6 +343,9 @@ ul.plain { list-style: none; margin: 0; padding: 0; display: flex; gap: 18px; fl
 .ocr-box img { display: block; width: 100%; border-radius: 6px; }
 .ocr-box p { margin: 8px 0 4px; color: var(--muted); }
 .ocr-box b { color: var(--gold); }
+.ocr-warn { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.ocr-warn li { padding: 6px 10px; border-radius: 8px; background: rgba(245, 197, 66, .12); color: var(--gold); }
+.ocr-warn li.ok { background: rgba(85, 255, 85, .1); color: var(--green); }
 .ocr-box summary { cursor: pointer; color: var(--muted); }
 .ocr-box pre {
   max-height: 180px; overflow: auto; white-space: pre-wrap;

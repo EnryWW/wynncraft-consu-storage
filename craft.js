@@ -137,8 +137,7 @@ window.Craft = {
         <ul>${ings.map((i) => line(i, false)).join("") || `<li class="muted">—</li>`}</ul>
       </div>
       <div class="tot-sum">
-        <div><span class="yield-big">${crafts}</span> lần craft</div>
-        <div><span class="yield-big">${charges}</span> charges</div>
+        <div>Tổng nhận được: <span class="yield-big">${charges}</span> charges</div>
       </div>`;
   },
 
@@ -160,14 +159,14 @@ window.Craft = {
 
   // Bản chữ để dán vào Discord / ghi chú
   asText() {
-    const { mats, ings, crafts, charges } = this.totals();
+    const { mats, ings, charges } = this.totals();
     const lines = ["🛠 Craft" + (state.speed ? " (⚡ Speed)" : "")];
     for (const { c, count } of this.rows()) lines.push(`- ${c.name} ×${count} → ${(c.charges || 0) * count} charges`);
     lines.push("", "Materials:");
     mats.forEach((m) => lines.push(`- ${stackText(m.qty)} ${m.name} [${m.tier}★]${m.qty >= CONFIG.stackSize ? ` (${m.qty})` : ""}`));
     lines.push("", "Ingredients:");
     ings.forEach((i) => lines.push(`- ${stackText(i.qty)} ${i.name}${i.qty >= CONFIG.stackSize ? ` (${i.qty})` : ""}`));
-    lines.push("", `Tổng: ${crafts} lần craft, ${charges} charges`);
+    lines.push("", `Tổng: ${charges} charges`);
     return lines.join("\n");
   },
 

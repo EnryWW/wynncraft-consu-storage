@@ -6,7 +6,7 @@
 //  materials:   materials CỐ ĐỊNH theo loại — mọi consu cùng loại dùng chung
 //                 (tier = số sao 1-3)
 //  consumables: danh sách consu đã lưu
-//    - effects: min/max giống bảng trên WynnBuilder, unit tuỳ chọn ("%", "/3s"...)
+//    - effects: min/max giống bảng trên WynnBuilder; stat dạng % ghi luôn trong tên ("Fire Damage %")
 //    - duration: tính bằng giây, dạng "min-max"
 // ==========================================================
 window.WYNN_DATA = {

@@ -37,13 +37,13 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const slug = (s) => String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
   .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "item";
 
-// toast(msg) → hiện 1.8 giây;  toast(msg, { stay: true }) → hiện đến lần gọi sau
-function toast(msg, { stay = false } = {}) {
+// toast(msg) → hiện 1.8 giây;  { ms: 4000 } → hiện lâu hơn;  { stay: true } → hiện đến lần gọi sau
+function toast(msg, { stay = false, ms = 1800 } = {}) {
   const el = $("#toast");
   el.textContent = msg;
   el.classList.add("show");
   clearTimeout(toast.t);
-  if (!stay) toast.t = setTimeout(() => el.classList.remove("show"), 1800);
+  if (!stay) toast.t = setTimeout(() => el.classList.remove("show"), ms);
 }
 
 const state = { type: "all", query: "", speed: false };
@@ -57,6 +57,33 @@ const stars = (tier = 1) =>
   `<span class="stars">[${"✫".repeat(tier)}<i>${"✫".repeat(Math.max(0, CONFIG.maxTier - tier))}</i>]</span>`;
 
 const fmtNum = (n, unit = "") => `${n > 0 ? "+" : ""}${n}${esc(unit)}`;
+
+// Đơn vị nằm luôn trong tên stat: "Fire Damage %" → số hiển thị "20%"; "Mana Regen /5s" → "5/5s"
+function splitStat(stat = "") {
+  const m = stat.match(/^(.*?)\s*(%|\/\d+s)$/);
+  return m ? { name: m[1], unit: m[2] } : { name: stat, unit: "" };
+}
+
+// Tô màu + icon nguyên tố giống WynnBuilder
+const ELEMENTS = {
+  Fire: { icon: "✹", color: "#ff5555" },
+  Water: { icon: "❉", color: "#55ffff" },
+  Air: { icon: "❋", color: "#ffffff" },
+  Thunder: { icon: "✦", color: "#ffff55" },
+  Earth: { icon: "✤", color: "#00aa00" },
+};
+function statLabel(name) {
+  return esc(name).replace(/\b(Fire|Water|Air|Thunder|Earth)\b/, (w) =>
+    `<span style="color:${ELEMENTS[w].color}">${ELEMENTS[w].icon} ${w}</span>`);
+}
+
+// Dữ liệu cũ có trường "unit" riêng → gộp vào tên stat
+function normalizeItem(c) {
+  delete c.materials;
+  c.effects = (c.effects || []).map(({ unit, ...e }) =>
+    (unit && !e.stat.endsWith(unit) ? { ...e, stat: `${e.stat} ${unit}` } : e));
+  return c;
+}
 
 // "810-816" (giây) → "13:30–13:36";  "60-60" → "1:00"
 function fmtDuration(d) {
@@ -90,7 +117,7 @@ const Store = {
       const raw = localStorage.getItem(CONFIG.storageKey);
       if (raw) this.local = { items: {}, deleted: [], ...JSON.parse(raw) };
     } catch { /* bỏ qua dữ liệu hỏng */ }
-    for (const id in this.local.items) delete this.local.items[id].materials; // bản cũ còn materials riêng
+    Object.values(this.local.items).forEach(normalizeItem);   // chuyển dữ liệu bản cũ
     // Bỏ các bản local giống hệt data.js (sau khi đã cập nhật data.js)
     for (const b of this.base) {
       if (same(this.local.items[b.id], b)) delete this.local.items[b.id];
@@ -133,8 +160,9 @@ const Store = {
 
 /* ---------- 4. Danh sách card ---------- */
 function effectRow(e) {
-  const cls = e.max < 0 ? "neg" : "pos";
-  return `<li class="${cls}"><b>${fmtNum(e.min, e.unit)}</b><span>${esc(e.stat)}</span><b>${fmtNum(e.max, e.unit)}</b></li>`;
+  const { name, unit } = splitStat(e.stat);
+  const cls = (v) => (v < 0 ? "neg" : "pos");
+  return `<li><b class="${cls(e.min)}">${fmtNum(e.min, unit)}</b><span>${statLabel(name)}</span><b class="${cls(e.max)}">${fmtNum(e.max, unit)}</b></li>`;
 }
 
 function materialItems(type) {
@@ -251,10 +279,9 @@ const ROWS = {
   effects: {
     main: "stat",
     fields: [
-      { key: "stat", ph: "Stat (Defense)", cls: "grow" },
+      { key: "stat", ph: "Stat (Defense, Fire Damage %…)", cls: "grow" },
       { key: "min", ph: "min", num: true },
       { key: "max", ph: "max", num: true },
-      { key: "unit", ph: "đơn vị" },
     ],
   },
   ingredients: {
@@ -301,7 +328,7 @@ function renderFormMaterials() {
 }
 
 // item: consu cần sửa (có id) hoặc bản nháp (không id) để thêm mới
-// ocr:  { image, text } khi bản nháp được đọc từ ảnh
+// ocr:  { image, text, warnings } khi bản nháp được đọc từ ảnh
 function openEditor(item = null, ocr = null) {
   editingId = item?.id || null;
   form.reset();
@@ -321,6 +348,10 @@ function openEditor(item = null, ocr = null) {
   if (ocr) {
     $("#ocr-img").src = ocr.image;
     $("#ocr-text").textContent = ocr.text;
+    const warns = ocr.warnings || [];
+    $("#ocr-warn").innerHTML = warns.length
+      ? warns.map((w) => `<li>⚠️ ${esc(w)}</li>`).join("")
+      : `<li class="ok">✅ Ảnh hợp lệ, đã đọc đủ thông tin.</li>`;
   }
   dialog.showModal();
   if (ocr) form.elements.name.focus();
@@ -354,13 +385,15 @@ async function addFromImage(file) {
   toast("📷 Đang chuẩn bị đọc ảnh…", { stay: true });
   try {
     const known = Store.all().flatMap((c) => (c.ingredients || []).map((i) => i.name));
-    const { draft, text } = await OCR.read(file, (m) => {
+    const { draft, text, check } = await OCR.read(file, (m) => {
       if (m.status === "recognizing text") toast(`📷 Đang đọc ảnh… ${Math.round(m.progress * 100)}%`, { stay: true });
       else if (m.status?.startsWith("loading")) toast("📷 Đang tải bộ đọc chữ (lần đầu hơi lâu)…", { stay: true });
     }, known);
-    toast("Đọc xong, kiểm tra lại nhé");
+    // Bước xác thực: ảnh không hợp lệ thì dừng, không mở form
+    if (!check.ok) return toast("❌ " + check.error, { ms: 4500 });
+    toast(check.warnings.length ? "Đọc xong, có vài chỗ cần kiểm tra" : "Đọc xong ✅");
     if (dialog.open) dialog.close();
-    openEditor(draft, { image: URL.createObjectURL(file), text });
+    openEditor(draft, { image: URL.createObjectURL(file), text, warnings: check.warnings });
   } catch (e) {
     console.error(e);
     toast("Không đọc được ảnh: " + e.message);
@@ -408,7 +441,7 @@ async function importData(file) {
     const text = await file.text();
     const json = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
     const list = Array.isArray(json) ? json : json.consumables || [];
-    list.forEach(({ materials, ...c }) => Store.put({ ...c, id: c.id || Store.newId(c.name) }));
+    list.forEach((c) => Store.put(normalizeItem({ ...c, id: c.id || Store.newId(c.name) })));
     render();
     toast(`Đã nhập ${list.length} consu`);
   } catch (e) {
