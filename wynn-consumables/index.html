@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wynn Consumables</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Thanh trên: tìm kiếm + Speed + số lần craft + nút thêm -->
+  <header class="topbar">
+    <h1><span class="logo">⚗️</span> Wynn Consumables</h1>
+    <div class="controls">
+      <input id="search" type="search" placeholder="Tìm tên, ingredient, stat…">
+      <label class="toggle" title="Speed: materials giảm một nửa, ingredients giữ nguyên">
+        <input type="checkbox" id="speed"><span>⚡ Speed</span>
+      </label>
+      <label class="crafts" title="Nhân số lượng theo số lần craft">
+        × <input type="number" id="crafts" min="1" value="1"> craft
+      </label>
+      <button id="btn-add" class="btn primary">+ Thêm</button>
+    </div>
+  </header>
+
+  <nav id="tabs" class="tabs"></nav>
+
+  <main>
+    <details id="presets" class="presets"></details>
+    <section id="list" class="grid"></section>
+    <p id="empty" class="empty" hidden>Không có consumable nào khớp.</p>
+  </main>
+
+  <!-- Thanh dưới: sao lưu dữ liệu -->
+  <footer class="bottombar">
+    <button id="btn-export" class="btn">⬇ Xuất data.js</button>
+    <label class="btn">⬆ Nhập file<input type="file" id="file-import" accept=".js,.json" hidden></label>
+    <button id="btn-reset" class="btn danger">↺ Xoá dữ liệu trình duyệt</button>
+  </footer>
+
+  <!-- Form thêm / sửa -->
+  <dialog id="editor">
+    <form id="editor-form">
+      <h2 id="editor-title">Thêm consumable</h2>
+
+      <div class="form-grid">
+        <label>Tên <input name="name" required placeholder="Def/Agi"></label>
+        <label>Loại <select name="type"></select></label>
+        <label>Level <input name="level" placeholder="117-119"></label>
+        <label>Charges <input name="charges" type="number" min="0" placeholder="3"></label>
+        <label>Duration (giây) <input name="duration" placeholder="810-816"></label>
+        <label>Hash <input name="hash" placeholder="CR-..."></label>
+      </div>
+
+      <fieldset>
+        <legend>Hiệu ứng</legend>
+        <div class="rows" data-rows="effects"></div>
+        <button type="button" class="btn small" data-add="effects">+ Hiệu ứng</button>
+      </fieldset>
+
+      <fieldset>
+        <legend>Materials</legend>
+        <div class="rows" data-rows="materials"></div>
+        <button type="button" class="btn small" data-add="materials">+ Material</button>
+        <button type="button" class="btn small" id="fill-preset">Lấy mặc định theo loại + level</button>
+      </fieldset>
+
+      <fieldset>
+        <legend>Ingredients</legend>
+        <div class="rows" data-rows="ingredients"></div>
+        <button type="button" class="btn small" data-add="ingredients">+ Ingredient</button>
+      </fieldset>
+
+      <label>Ghi chú <textarea name="note" rows="2"></textarea></label>
+
+      <menu>
+        <button type="button" class="btn" id="btn-cancel">Huỷ</button>
+        <button type="submit" class="btn primary">Lưu</button>
+      </menu>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
