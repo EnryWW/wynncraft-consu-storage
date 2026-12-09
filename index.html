@@ -21,6 +21,9 @@
       <label class="crafts" title="Nhân số lượng theo số lần craft">
         × <input type="number" id="crafts" min="1" value="1"> craft
       </label>
+      <label class="btn" title="Chọn ảnh, hoặc Ctrl+V / kéo thả ảnh vào trang">
+        📷 Thêm bằng ảnh<input type="file" id="file-image" accept="image/*" hidden>
+      </label>
       <button id="btn-add" class="btn primary">+ Thêm</button>
     </div>
   </header>
@@ -44,6 +47,13 @@
   <dialog id="editor">
     <form id="editor-form">
       <h2 id="editor-title">Thêm consumable</h2>
+
+      <!-- Chỉ hiện khi thêm bằng ảnh -->
+      <div id="ocr-box" class="ocr-box" hidden>
+        <img id="ocr-img" alt="Ảnh vừa đọc">
+        <p>⚠️ Dữ liệu được đọc tự động, hãy so lại với ảnh (nhất là <b>số sao</b> materials và <b>hash</b>) rồi đặt tên.</p>
+        <details><summary>Chữ đọc được từ ảnh</summary><pre id="ocr-text"></pre></details>
+      </div>
 
       <div class="form-grid">
         <label>Tên <input name="name" required placeholder="Def/Agi"></label>
@@ -84,7 +94,10 @@
 
   <div id="toast" class="toast"></div>
 
+  <div id="drop-hint" class="drop-hint">📷 Thả ảnh vào đây</div>
+
   <script src="data.js"></script>
+  <script src="ocr.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

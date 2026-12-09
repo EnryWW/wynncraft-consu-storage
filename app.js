@@ -12,7 +12,7 @@
 const CONFIG = {
   storageKey: "wynn-consumables-v1",
   speedFactor: 0.5,        // Speed: materials còn 1/2
-  round: Math.floor,        // làm tròn lên khi giảm (7 → 4)
+  round: Math.floor,       // làm tròn xuống khi giảm (7 → 3)
   maxTier: 3,
   types: {
     food:   { label: "Food",   icon: "🍖" },
@@ -32,12 +32,14 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const slug = (s) => String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
   .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "item";
 
-function toast(msg) {
+// toast(msg)            → hiện 1.8 giây
+// toast(msg, { stay })  → hiện đến khi gọi toast lần sau
+function toast(msg, { stay = false } = {}) {
   const el = $("#toast");
   el.textContent = msg;
   el.classList.add("show");
   clearTimeout(toast.t);
-  toast.t = setTimeout(() => el.classList.remove("show"), 1800);
+  if (!stay) toast.t = setTimeout(() => el.classList.remove("show"), 1800);
 }
 
 /* ---------- 2. Store ----------
@@ -280,18 +282,32 @@ function presetFor(type, level) {
   return p ? structuredClone(p) : null;
 }
 
-function openEditor(item = null) {
+// item: consumable cần sửa (có id) hoặc bản nháp (không id) để thêm mới
+// ocr:  { image, text } khi bản nháp được đọc từ ảnh
+function openEditor(item = null, ocr = null) {
   editingId = item?.id || null;
   form.reset();
-  $("#editor-title").textContent = item ? `Sửa: ${item.name}` : "Thêm consumable";
-  const c = item || { type: "potion", level: Object.keys(DATA.materialPresets || {})[0] || "", charges: 3 };
+  $("#editor-title").textContent = editingId ? `Sửa: ${item.name}`
+    : ocr ? "Kiểm tra dữ liệu từ ảnh" : "Thêm consumable";
+
+  const defaults = { type: "potion", level: Object.keys(DATA.materialPresets || {})[0] || "", charges: 3 };
+  const c = { ...defaults, ...item };
+  if (!c.type) c.type = defaults.type;
   for (const key of ["name", "type", "level", "charges", "duration", "hash", "note"]) {
     form.elements[key].value = c[key] ?? "";
   }
-  setRows("effects", c.effects || [{}]);
-  setRows("materials", c.materials || presetFor(c.type, c.level) || [{}]);
-  setRows("ingredients", c.ingredients || [{}]);
+  const filled = (arr) => (arr && arr.length ? arr : null);
+  setRows("effects", filled(c.effects) || [{}]);
+  setRows("materials", filled(c.materials) || presetFor(c.type, c.level) || [{}]);
+  setRows("ingredients", filled(c.ingredients) || [{}]);
+
+  $("#ocr-box").hidden = !ocr;
+  if (ocr) {
+    $("#ocr-img").src = ocr.image;
+    $("#ocr-text").textContent = ocr.text;
+  }
   dialog.showModal();
+  if (ocr) form.elements.name.focus();
 }
 
 function saveEditor() {
@@ -313,6 +329,29 @@ function saveEditor() {
   dialog.close();
   render();
   toast(`Đã lưu "${item.name}"`);
+}
+
+/* ---------- Thêm bằng ảnh (xem ocr.js) ---------- */
+async function addFromImage(file) {
+  if (!file || !file.type.startsWith("image/")) return toast("Hãy chọn một file ảnh");
+  if (addFromImage.busy) return toast("Đang đọc ảnh khác, chờ chút…");
+  addFromImage.busy = true;
+  toast("📷 Đang chuẩn bị đọc ảnh…", { stay: true });
+  try {
+    const known = Store.all().flatMap((c) => (c.ingredients || []).map((i) => i.name));
+    const { draft, text } = await OCR.read(file, (m) => {
+      if (m.status === "recognizing text") toast(`📷 Đang đọc ảnh… ${Math.round(m.progress * 100)}%`, { stay: true });
+      else if (m.status?.startsWith("loading")) toast("📷 Đang tải bộ đọc chữ (lần đầu hơi lâu)…", { stay: true });
+    }, known);
+    toast("Đọc xong, kiểm tra lại nhé");
+    if (dialog.open) dialog.close();
+    openEditor(draft, { image: URL.createObjectURL(file), text });
+  } catch (e) {
+    console.error(e);
+    toast("Không đọc được ảnh: " + e.message);
+  } finally {
+    addFromImage.busy = false;
+  }
 }
 
 /* ---------- 5. Import / Export ---------- */
@@ -382,6 +421,25 @@ function bindEvents() {
   });
   form.addEventListener("submit", (e) => { e.preventDefault(); saveEditor(); });
   $("#btn-cancel").addEventListener("click", () => dialog.close());
+
+  // Thêm bằng ảnh: chọn file / dán (Ctrl+V) / kéo thả
+  $("#file-image").addEventListener("change", (e) => {
+    addFromImage(e.target.files[0]);
+    e.target.value = "";
+  });
+  document.addEventListener("paste", (e) => {
+    if (dialog.open && e.target.closest?.("input, textarea")) return;
+    const file = [...(e.clipboardData?.files || [])].find((f) => f.type.startsWith("image/"));
+    if (file) { e.preventDefault(); addFromImage(file); }
+  });
+  const hint = $("#drop-hint");
+  document.addEventListener("dragover", (e) => { e.preventDefault(); hint.classList.add("show"); });
+  document.addEventListener("dragleave", (e) => { if (!e.relatedTarget) hint.classList.remove("show"); });
+  document.addEventListener("drop", (e) => {
+    e.preventDefault();
+    hint.classList.remove("show");
+    addFromImage(e.dataTransfer.files[0]);
+  });
 
   // Sao lưu
   $("#btn-export").addEventListener("click", exportData);

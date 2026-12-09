@@ -215,6 +215,29 @@ legend { padding: 0 6px; color: var(--gold); }
 textarea { resize: vertical; }
 menu { display: flex; justify-content: flex-end; gap: 8px; padding: 0; margin: 16px 0 0; }
 
+/* ===== Thêm bằng ảnh ===== */
+.ocr-box {
+  background: var(--panel-2); border: 1px solid var(--line);
+  border-radius: 10px; padding: 10px; margin-bottom: 14px; font-size: .88rem;
+}
+.ocr-box img { display: block; width: 100%; border-radius: 6px; }
+.ocr-box p { margin: 8px 0 4px; color: var(--muted); }
+.ocr-box b { color: var(--gold); }
+.ocr-box summary { cursor: pointer; color: var(--muted); }
+.ocr-box pre {
+  max-height: 180px; overflow: auto; white-space: pre-wrap;
+  background: var(--bg); padding: 8px; border-radius: 6px; font-size: .78rem;
+}
+.drop-hint {
+  position: fixed; inset: 12px; z-index: 50;
+  display: grid; place-items: center;
+  border: 3px dashed var(--gold); border-radius: 20px;
+  background: rgba(18, 19, 24, .85);
+  font-size: 1.6rem; color: var(--gold);
+  opacity: 0; pointer-events: none; transition: opacity .15s;
+}
+.drop-hint.show { opacity: 1; }
+
 /* ===== Thông báo ===== */
 .toast {
   position: fixed; left: 50%; bottom: 80px; transform: translate(-50%, 20px);
