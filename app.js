@@ -109,12 +109,14 @@ function stackText(n) {
  * localStorage chỉ lưu phần thay đổi: { items: {id: item}, deleted: [id] }
  */
 const Store = {
-  base: DATA.consumables || [],
+  base: (DATA.consumables || []).map(normalizeItem),
   local: { items: {}, deleted: [] },
 
+  key() { return CONFIG.storageKey; },
   load() {
+    this.migrateProfiles();
     try {
-      const raw = localStorage.getItem(CONFIG.storageKey);
+      const raw = localStorage.getItem(this.key());
       if (raw) this.local = { items: {}, deleted: [], ...JSON.parse(raw) };
     } catch { /* bỏ qua dữ liệu hỏng */ }
     Object.values(this.local.items).forEach(normalizeItem);   // chuyển dữ liệu bản cũ
@@ -124,8 +126,26 @@ const Store = {
     }
   },
   save() {
-    try { localStorage.setItem(CONFIG.storageKey, JSON.stringify(this.local)); }
+    try { localStorage.setItem(this.key(), JSON.stringify(this.local)); }
     catch (e) { alert("Không lưu được vào trình duyệt: " + e.message); }
+  },
+  // Đã từng mở bản thử nghiệm có "profile" → gom consu chưa lưu về chỗ cũ, 1 lần
+  migrateProfiles() {
+    const prefix = CONFIG.storageKey + ":";
+    const keys = Object.keys(localStorage).filter((k) => k.startsWith(prefix));
+    if (!keys.length) return;
+    const merged = { items: {}, deleted: [] };
+    try { Object.assign(merged, JSON.parse(localStorage.getItem(this.key())) || {}); } catch { /* bỏ qua */ }
+    for (const k of keys) {
+      try {
+        if (k.startsWith(prefix + "p:")) Object.assign(merged.items, JSON.parse(localStorage.getItem(k)).items);
+        if (k.startsWith(prefix + "craft:") && !localStorage.getItem(prefix.slice(0, -1) + "-craft")) {
+          localStorage.setItem(prefix.slice(0, -1) + "-craft", localStorage.getItem(k));
+        }
+      } catch { /* bỏ qua */ }
+      localStorage.removeItem(k);
+    }
+    localStorage.setItem(this.key(), JSON.stringify(merged));
   },
   all() {
     const { items, deleted } = this.local;
@@ -148,7 +168,7 @@ const Store = {
   },
   reset() {
     this.local = { items: {}, deleted: [] };
-    localStorage.removeItem(CONFIG.storageKey);
+    localStorage.removeItem(this.key());
   },
   newId(name) {
     const ids = new Set(this.all().map((i) => i.id));
@@ -426,7 +446,7 @@ function download(filename, text) {
   a.href = URL.createObjectURL(new Blob([text], { type: "text/javascript" }));
   a.download = filename;
   a.click();
-  URL.revokeObjectURL(a.href);
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
 function exportData() {
@@ -435,6 +455,7 @@ function exportData() {
   download("data.js", `${header}window.WYNN_DATA = ${JSON.stringify(data, null, 2)};\n`);
   toast("Đã xuất data.js");
 }
+
 
 async function importData(file) {
   try {

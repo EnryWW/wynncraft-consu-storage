@@ -7,17 +7,18 @@
  *  Dùng chung tiện ích từ app.js: $, esc, Store, state, materialsOf, ...
  * ========================================================== */
 window.Craft = {
-  key: CONFIG.storageKey + "-craft",
   list: [],      // [{ id, count }]  count = số lần craft
   query: "",
   dlg: $("#craft"),
 
   /* --- Dữ liệu --- */
+  key() { return CONFIG.storageKey + "-craft"; },
   load() {
-    try { this.list = JSON.parse(localStorage.getItem(this.key)) || []; } catch { this.list = []; }
+    try { this.list = JSON.parse(localStorage.getItem(this.key())) || []; } catch { this.list = []; }
+    this.updateBadge();
   },
   save() {
-    try { localStorage.setItem(this.key, JSON.stringify(this.list)); } catch { /* bỏ qua */ }
+    try { localStorage.setItem(this.key(), JSON.stringify(this.list)); } catch { /* bỏ qua */ }
     this.updateBadge();
   },
   // Các dòng còn hợp lệ, kèm dữ liệu consu
@@ -173,7 +174,6 @@ window.Craft = {
   /* --- Sự kiện --- */
   init() {
     this.load();
-    this.updateBadge();
 
     $("#btn-craft").addEventListener("click", () => this.open());
     $("#craft-close").addEventListener("click", () => this.dlg.close());

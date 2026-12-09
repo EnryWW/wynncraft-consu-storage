@@ -228,3 +228,7 @@ Consu chưa xuất chỉ nằm trong trình duyệt đã thêm, vì vậy hãy *
 
 **Web trên GitHub chưa cập nhật sau khi push?**
 Đợi 1-2 phút rồi bấm **Ctrl + F5** để bỏ bản lưu tạm (cache) của trình duyệt.
+
+**Chữ tiếng Việt bị lệch dấu hoặc lẫn font?**
+Web dùng font **Be Vietnam Pro** (thiết kế riêng cho tiếng Việt), tải từ Google Fonts.
+Nếu mạng chặn Google Fonts, web sẽ dùng font của máy. Hãy tải lại trang (Ctrl + F5) khi có mạng.
