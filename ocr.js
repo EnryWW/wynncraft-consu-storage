@@ -3,8 +3,8 @@
  *  Đọc ảnh chụp trang Crafter của WynnBuilder bằng Tesseract.js
  *  (chạy ngay trong trình duyệt, không cần server).
  *
- *  OCR.read(file, onProgress)  → { draft, text }
- *    draft: consumable đọc được (chưa có tên) để mở form kiểm tra
+ *  OCR.read(file, onProgress, knownNames) → { draft, text }
+ *    draft: consu đọc được (chưa có tên, materials lấy theo loại) để mở form kiểm tra
  *    text:  chữ thô OCR đọc ra (để soát lỗi)
  *
  *  Muốn chỉnh cách đọc: sửa các regex trong OCR.parse().
@@ -123,18 +123,15 @@ const OCR = {
     const level = (flat.match(/Level Min\W*(\d+\s*-\s*\d+)/i) ||
                    flat.match(/Lv\W*(\d+\s*-\s*\d+)/i) || [])[1]?.replace(/\s/g, "") || "";
 
-    // Materials: "14x Mahseer Meat[...]"
-    const materials = [];
-    for (const m of flat.matchAll(/\b(\d{1,2})\s*[xX×]\s+([A-Z][a-z']+(?: [A-Z][a-z']+)*)/g)) {
-      if (!materials.some((x) => x.name === m[2])) materials.push({ name: m[2], qty: num(m[1]), tier: 1 });
-    }
+    // Materials không cần đọc: cố định theo loại (data.js)
+    const materialNames = Object.values(window.WYNN_DATA?.materials || {}).flat().map((m) => m.name);
 
     // Ingredients: "Ing 1: Red Mercury" … "Ing 6: ..." → gộp tên giống nhau
     const slots = [...text.matchAll(/Ing\s*[1-6lI|]\s*[:;.]?\s*(.+?)(?=\s+Ing\s*[1-6lI|]\s*[:;.]|\n|$)/g)]
       .map((m) => this.cleanName(m[1]))
       .filter((n) => n && !/^no ingredient/i.test(n));
     // Từ cuối của các tên khác — để không ghép nhầm "Red Mercury" + "Rock-Hard Beak"
-    const tails = new Set([...slots, ...materials.map((m) => m.name)].map((n) => n.split(" ").pop().toLowerCase()));
+    const tails = new Set([...slots, ...materialNames].map((n) => n.split(" ").pop().toLowerCase()));
     const counts = {};
     for (const slot of slots) {
       const name = this.fullName(slot, flat, knownNames, tails);
@@ -165,7 +162,7 @@ const OCR = {
 
     return {
       name: "",
-      type, level, materials, ingredients, effects,
+      type, level, ingredients, effects,
       charges: charges ? num(charges) : 3,
       duration: dur ? `${dur[1]}-${dur[2]}` : "",
       hash,

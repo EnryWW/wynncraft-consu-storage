@@ -1,11 +1,14 @@
 /* ==========================================================
- *  Wynn Consumables — app.js
- *  1. CONFIG   – thông số dễ chỉnh
- *  2. Store    – dữ liệu: data.js + thay đổi lưu trong localStorage
- *  3. Render   – vẽ tabs, materials mặc định, các card
- *  4. Editor   – form thêm / sửa
- *  5. Import / Export
- *  6. Gắn sự kiện + khởi động
+ *  Wynn Consu — app.js (trang chính)
+ *  1. CONFIG              – thông số dễ chỉnh
+ *  2. Tiện ích + định dạng
+ *  3. Store               – data.js + thay đổi lưu trong localStorage
+ *  4. Danh sách card
+ *  5. Form thêm / sửa
+ *  6. Thêm bằng ảnh       – dán từ clipboard / chọn file / kéo thả (đọc ảnh: ocr.js)
+ *  7. Import / Export
+ *  8. Sự kiện + khởi động
+ *  Hộp thoại Craft nằm ở craft.js
  * ========================================================== */
 
 /* ---------- 1. CONFIG ---------- */
@@ -13,6 +16,7 @@ const CONFIG = {
   storageKey: "wynn-consumables-v1",
   speedFactor: 0.5,        // Speed: materials còn 1/2
   round: Math.floor,       // làm tròn xuống khi giảm (7 → 3)
+  stackSize: 64,           // 1 stack (stx) = 64 món
   maxTier: 3,
   types: {
     food:   { label: "Food",   icon: "🍖" },
@@ -21,9 +25,10 @@ const CONFIG = {
   },
 };
 
-const DATA = window.WYNN_DATA || { materialPresets: {}, consumables: [] };
+const DATA = window.WYNN_DATA || {};
+const MATERIALS = DATA.materials || {};   // materials cố định theo loại
 
-/* ---------- Tiện ích ---------- */
+/* ---------- 2. Tiện ích + định dạng ---------- */
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
@@ -32,8 +37,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const slug = (s) => String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
   .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "item";
 
-// toast(msg)            → hiện 1.8 giây
-// toast(msg, { stay })  → hiện đến khi gọi toast lần sau
+// toast(msg) → hiện 1.8 giây;  toast(msg, { stay: true }) → hiện đến lần gọi sau
 function toast(msg, { stay = false } = {}) {
   const el = $("#toast");
   el.textContent = msg;
@@ -42,7 +46,38 @@ function toast(msg, { stay = false } = {}) {
   if (!stay) toast.t = setTimeout(() => el.classList.remove("show"), 1800);
 }
 
-/* ---------- 2. Store ----------
+const state = { type: "all", query: "", speed: false };
+
+const typeInfo = (type) => CONFIG.types[type] || { label: type || "?", icon: "❔" };
+const materialsOf = (type) => MATERIALS[type] || [];
+// Số material cho 1 lần craft (đã tính Speed)
+const matPerCraft = (qty) => (state.speed ? CONFIG.round(qty * CONFIG.speedFactor) : qty);
+
+const stars = (tier = 1) =>
+  `<span class="stars">[${"✫".repeat(tier)}<i>${"✫".repeat(Math.max(0, CONFIG.maxTier - tier))}</i>]</span>`;
+
+const fmtNum = (n, unit = "") => `${n > 0 ? "+" : ""}${n}${esc(unit)}`;
+
+// "810-816" (giây) → "13:30–13:36";  "60-60" → "1:00"
+function fmtDuration(d) {
+  const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  const [a, b = a] = String(d ?? "").split("-").map((s) => parseInt(s)).filter((n) => !isNaN(n));
+  if (a === undefined) return "?";
+  return a === b ? mmss(a) : `${mmss(a)}–${mmss(b)}`;
+}
+
+// Số lượng theo stack: 84 → "1stx + 20" (HTML) / "1stx20" (chữ thường)
+function fmtStack(n) {
+  const s = Math.floor(n / CONFIG.stackSize), r = n % CONFIG.stackSize;
+  if (!s) return `<b class="qty">${n}</b>`;
+  return `<span class="stx">${s}stx</span>${r ? `<span class="plus">+</span><b class="qty">${r}</b>` : ""}`;
+}
+function stackText(n) {
+  const s = Math.floor(n / CONFIG.stackSize), r = n % CONFIG.stackSize;
+  return s ? `${s}stx${r || ""}` : String(n);
+}
+
+/* ---------- 3. Store ----------
  * data.js là dữ liệu gốc (trên GitHub).
  * localStorage chỉ lưu phần thay đổi: { items: {id: item}, deleted: [id] }
  */
@@ -55,7 +90,8 @@ const Store = {
       const raw = localStorage.getItem(CONFIG.storageKey);
       if (raw) this.local = { items: {}, deleted: [], ...JSON.parse(raw) };
     } catch { /* bỏ qua dữ liệu hỏng */ }
-    // Bỏ các bản local giống hệt data.js (ví dụ sau khi đã cập nhật data.js)
+    for (const id in this.local.items) delete this.local.items[id].materials; // bản cũ còn materials riêng
+    // Bỏ các bản local giống hệt data.js (sau khi đã cập nhật data.js)
     for (const b of this.base) {
       if (same(this.local.items[b.id], b)) delete this.local.items[b.id];
     }
@@ -95,30 +131,21 @@ const Store = {
   },
 };
 
-/* ---------- 3. Render ---------- */
-const state = { type: "all", query: "", speed: false, crafts: 1 };
-
-const matQty = (q) => (state.speed ? CONFIG.round(q * CONFIG.speedFactor) : q) * state.crafts;
-const ingQty = (q) => q * state.crafts;
-
-const stars = (tier = 1) =>
-  `<span class="stars">[${"✫".repeat(tier)}<i>${"✫".repeat(Math.max(0, CONFIG.maxTier - tier))}</i>]</span>`;
-
-const typeInfo = (type) => CONFIG.types[type] || { label: type, icon: "❔" };
-
-function fmtNum(n, unit = "") {
-  return `${n > 0 ? "+" : ""}${n}${esc(unit)}`;
-}
-
+/* ---------- 4. Danh sách card ---------- */
 function effectRow(e) {
   const cls = e.max < 0 ? "neg" : "pos";
   return `<li class="${cls}"><b>${fmtNum(e.min, e.unit)}</b><span>${esc(e.stat)}</span><b>${fmtNum(e.max, e.unit)}</b></li>`;
 }
 
-function listItems(arr, qtyFn, withTier) {
-  if (!arr || !arr.length) return `<li class="muted">—</li>`;
-  return arr.map((x) =>
-    `<li><b class="qty">${qtyFn(x.qty)}x</b> ${esc(x.name)} ${withTier ? stars(x.tier) : ""}</li>`).join("");
+function materialItems(type) {
+  const mats = materialsOf(type);
+  if (!mats.length) return `<li class="muted">—</li>`;
+  return mats.map((m) => `<li><b class="qty">${matPerCraft(m.qty)}x</b> ${esc(m.name)} ${stars(m.tier)}</li>`).join("");
+}
+
+function ingredientItems(list) {
+  if (!list || !list.length) return `<li class="muted">—</li>`;
+  return list.map((i) => `<li><b class="qty">${i.qty}x</b> ${esc(i.name)}</li>`).join("");
 }
 
 function card(c) {
@@ -136,6 +163,7 @@ function card(c) {
         </div>
       </div>
       <div class="card-actions">
+        <button class="icon-btn" data-act="craft" title="Thêm 1 vào Craft">🛠</button>
         <button class="icon-btn" data-act="edit" title="Sửa">✏️</button>
         <button class="icon-btn" data-act="delete" title="Xoá">🗑️</button>
       </div>
@@ -146,19 +174,19 @@ function card(c) {
     <div class="recipe">
       <section>
         <h4>Materials ${state.speed ? `<span class="speed-tag">⚡ ½</span>` : ""}</h4>
-        <ul>${listItems(c.materials, matQty, true)}</ul>
+        <ul>${materialItems(c.type)}</ul>
       </section>
       <section>
         <h4>Ingredients</h4>
-        <ul>${listItems(c.ingredients, ingQty, false)}</ul>
+        <ul>${ingredientItems(c.ingredients)}</ul>
       </section>
     </div>
 
     ${c.note ? `<p class="note">${esc(c.note)}</p>` : ""}
 
     <footer class="card-foot">
-      <span>🔋 ${esc(c.charges ?? "?")} charges</span>
-      <span>⏱ ${esc(c.duration || "?")}s</span>
+      <span title="Số lần dùng của 1 consu">🔋 ${esc(c.charges ?? "?")} charges</span>
+      <span title="${esc(c.duration)} giây">⏱ ${fmtDuration(c.duration)}</span>
       ${c.hash ? `<button class="hash" data-act="copy" title="Bấm để copy hash">${esc(c.hash)}</button>` : ""}
     </footer>
   </article>`;
@@ -169,7 +197,6 @@ function matches(c) {
   if (!state.query) return true;
   const text = [c.name, c.type, c.level, c.note,
     ...(c.ingredients || []).map((i) => i.name),
-    ...(c.materials || []).map((m) => m.name),
     ...(c.effects || []).map((e) => e.stat)].join(" ").toLowerCase();
   return text.includes(state.query);
 }
@@ -182,39 +209,44 @@ function renderTabs(all) {
   }).join("");
 }
 
-function renderPresets() {
-  const presets = DATA.materialPresets || {};
-  const body = Object.entries(presets).map(([level, byType]) => `
-    <div class="preset-level">
-      <h4>Lv ${esc(level)}</h4>
-      <div class="preset-row">
-        ${Object.entries(byType).map(([type, mats]) => `
-          <div class="preset">
-            <strong>${typeInfo(type).icon} ${typeInfo(type).label}</strong>
-            <ul>${listItems(mats, matQty, true)}</ul>
-          </div>`).join("")}
-      </div>
-    </div>`).join("");
-  const open = $("#presets").open;
-  $("#presets").innerHTML = `<summary>📦 Materials mặc định theo loại</summary>${body || "<p class='muted'>Chưa có.</p>"}`;
-  $("#presets").open = open;
+function renderMaterialsInfo() {
+  const box = $("#presets");
+  const open = box.open;
+  box.innerHTML = `<summary>📦 Materials theo loại (cố định)</summary>
+    <div class="preset-row">
+      ${Object.keys(CONFIG.types).map((type) => `
+        <div class="preset">
+          <strong>${typeInfo(type).icon} ${typeInfo(type).label}</strong>
+          <ul>${materialItems(type)}</ul>
+        </div>`).join("")}
+    </div>`;
+  box.open = open;
 }
 
 function render() {
   const all = Store.all();
   const shown = all.filter(matches);
   renderTabs(all);
-  renderPresets();
+  renderMaterialsInfo();
   $("#list").innerHTML = shown.map(card).join("");
   $("#empty").hidden = shown.length > 0;
+  window.Craft?.updateBadge();
 }
 
-/* ---------- 4. Editor ---------- */
+function setSpeed(on) {
+  state.speed = on;
+  $("#speed").checked = on;
+  $("#craft-speed").checked = on;
+  render();
+  window.Craft?.render();
+}
+
+/* ---------- 5. Form thêm / sửa ---------- */
 const form = $("#editor-form");
 const dialog = $("#editor");
 let editingId = null;
 
-// Cấu trúc các dòng có thể thêm/xoá trong form. "main" = cột bắt buộc.
+// Các dòng có thể thêm/xoá trong form. "main" = cột bắt buộc.
 const ROWS = {
   effects: {
     main: "stat",
@@ -223,14 +255,6 @@ const ROWS = {
       { key: "min", ph: "min", num: true },
       { key: "max", ph: "max", num: true },
       { key: "unit", ph: "đơn vị" },
-    ],
-  },
-  materials: {
-    main: "name",
-    fields: [
-      { key: "qty", ph: "SL", num: true, def: 1 },
-      { key: "name", ph: "Mahseer Oil", cls: "grow" },
-      { key: "tier", options: [1, 2, 3] },
     ],
   },
   ingredients: {
@@ -242,19 +266,12 @@ const ROWS = {
   },
 };
 
-function fieldHtml(f, value) {
-  if (f.options) {
-    return `<select data-key="${f.key}">${f.options.map((o) =>
-      `<option value="${o}" ${String(value ?? f.options[0]) === String(o) ? "selected" : ""}>${o}★</option>`).join("")}</select>`;
-  }
-  return `<input data-key="${f.key}" ${f.num ? 'type="number" step="any"' : ""} class="${f.cls || ""}"
-    placeholder="${f.ph}" value="${esc(value ?? "")}">`;
-}
-
 function addRow(kind, data = {}) {
   const row = document.createElement("div");
   row.className = "row";
-  row.innerHTML = ROWS[kind].fields.map((f) => fieldHtml(f, data[f.key])).join("") +
+  row.innerHTML = ROWS[kind].fields.map((f) =>
+    `<input data-key="${f.key}" ${f.num ? 'type="number" step="any"' : ""} class="${f.cls || ""}"
+      placeholder="${f.ph}" value="${esc(data[f.key] ?? "")}">`).join("") +
     `<button type="button" class="icon-btn" data-remove title="Xoá dòng">✕</button>`;
   $(`[data-rows="${kind}"]`, form).append(row);
 }
@@ -265,7 +282,7 @@ function readRows(kind) {
     const o = {};
     for (const f of fields) {
       const v = $(`[data-key="${f.key}"]`, row).value.trim();
-      if (f.num || f.options) o[f.key] = v === "" ? (f.def ?? 0) : Number(v);
+      if (f.num) o[f.key] = v === "" ? (f.def ?? 0) : Number(v);
       else if (v) o[f.key] = v;
     }
     return o;
@@ -274,32 +291,31 @@ function readRows(kind) {
 
 function setRows(kind, list) {
   $(`[data-rows="${kind}"]`, form).innerHTML = "";
-  (list || []).forEach((x) => addRow(kind, x));
+  (list && list.length ? list : [{}]).forEach((x) => addRow(kind, x));
 }
 
-function presetFor(type, level) {
-  const p = DATA.materialPresets?.[level]?.[type];
-  return p ? structuredClone(p) : null;
+function renderFormMaterials() {
+  const mats = materialsOf(form.elements.type.value);
+  $("#form-materials").innerHTML = mats.map((m) =>
+    `<li><b class="qty">${m.qty}x</b> ${esc(m.name)} ${stars(m.tier)}</li>`).join("") || `<li class="muted">—</li>`;
 }
 
-// item: consumable cần sửa (có id) hoặc bản nháp (không id) để thêm mới
+// item: consu cần sửa (có id) hoặc bản nháp (không id) để thêm mới
 // ocr:  { image, text } khi bản nháp được đọc từ ảnh
 function openEditor(item = null, ocr = null) {
   editingId = item?.id || null;
   form.reset();
   $("#editor-title").textContent = editingId ? `Sửa: ${item.name}`
-    : ocr ? "Kiểm tra dữ liệu từ ảnh" : "Thêm consumable";
+    : ocr ? "Kiểm tra dữ liệu từ ảnh" : "Thêm consu";
 
-  const defaults = { type: "potion", level: Object.keys(DATA.materialPresets || {})[0] || "", charges: 3 };
-  const c = { ...defaults, ...item };
-  if (!c.type) c.type = defaults.type;
+  const c = { type: "potion", level: "117-119", charges: 3, ...item };
+  if (!c.type) c.type = "potion";
   for (const key of ["name", "type", "level", "charges", "duration", "hash", "note"]) {
     form.elements[key].value = c[key] ?? "";
   }
-  const filled = (arr) => (arr && arr.length ? arr : null);
-  setRows("effects", filled(c.effects) || [{}]);
-  setRows("materials", filled(c.materials) || presetFor(c.type, c.level) || [{}]);
-  setRows("ingredients", filled(c.ingredients) || [{}]);
+  renderFormMaterials();
+  setRows("ingredients", c.ingredients);
+  setRows("effects", c.effects);
 
   $("#ocr-box").hidden = !ocr;
   if (ocr) {
@@ -317,7 +333,6 @@ function saveEditor() {
     name: f.name.value.trim(),
     type: f.type.value,
     level: f.level.value.trim(),
-    materials: readRows("materials"),
     ingredients: readRows("ingredients"),
     effects: readRows("effects"),
     charges: f.charges.value === "" ? null : Number(f.charges.value),
@@ -331,7 +346,7 @@ function saveEditor() {
   toast(`Đã lưu "${item.name}"`);
 }
 
-/* ---------- Thêm bằng ảnh (xem ocr.js) ---------- */
+/* ---------- 6. Thêm bằng ảnh ---------- */
 async function addFromImage(file) {
   if (!file || !file.type.startsWith("image/")) return toast("Hãy chọn một file ảnh");
   if (addFromImage.busy) return toast("Đang đọc ảnh khác, chờ chút…");
@@ -354,7 +369,25 @@ async function addFromImage(file) {
   }
 }
 
-/* ---------- 5. Import / Export ---------- */
+// Đọc ảnh đã copy trong clipboard (trình duyệt sẽ hỏi quyền lần đầu)
+async function pasteFromClipboard() {
+  if (!navigator.clipboard?.read) return toast("Trình duyệt không hỗ trợ, hãy bấm Ctrl+V trên trang");
+  try {
+    for (const item of await navigator.clipboard.read()) {
+      const type = item.types.find((t) => t.startsWith("image/"));
+      if (type) {
+        const blob = await item.getType(type);
+        return addFromImage(new File([blob], "clipboard.png", { type }));
+      }
+    }
+    toast("Clipboard chưa có ảnh, hãy chụp hoặc copy ảnh trước");
+  } catch (e) {
+    console.error(e);
+    toast("Không đọc được clipboard, hãy cho phép quyền hoặc bấm Ctrl+V");
+  }
+}
+
+/* ---------- 7. Import / Export ---------- */
 function download(filename, text) {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([text], { type: "text/javascript" }));
@@ -364,8 +397,8 @@ function download(filename, text) {
 }
 
 function exportData() {
-  const data = { materialPresets: DATA.materialPresets || {}, consumables: Store.all() };
-  const header = "// Dữ liệu consumables — xuất từ web. Chép đè file này lên data.js trong repo.\n";
+  const data = { materials: MATERIALS, consumables: Store.all() };
+  const header = "// Dữ liệu consu — xuất từ web. Chép đè file này lên data.js trong repo.\n";
   download("data.js", `${header}window.WYNN_DATA = ${JSON.stringify(data, null, 2)};\n`);
   toast("Đã xuất data.js");
 }
@@ -375,19 +408,18 @@ async function importData(file) {
     const text = await file.text();
     const json = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
     const list = Array.isArray(json) ? json : json.consumables || [];
-    list.forEach((c) => Store.put({ ...c, id: c.id || Store.newId(c.name) }));
+    list.forEach(({ materials, ...c }) => Store.put({ ...c, id: c.id || Store.newId(c.name) }));
     render();
-    toast(`Đã nhập ${list.length} consumable`);
+    toast(`Đã nhập ${list.length} consu`);
   } catch (e) {
     alert("File không hợp lệ: " + e.message);
   }
 }
 
-/* ---------- 6. Sự kiện + khởi động ---------- */
+/* ---------- 8. Sự kiện + khởi động ---------- */
 function bindEvents() {
   $("#search").addEventListener("input", (e) => { state.query = e.target.value.trim().toLowerCase(); render(); });
-  $("#speed").addEventListener("change", (e) => { state.speed = e.target.checked; render(); });
-  $("#crafts").addEventListener("input", (e) => { state.crafts = Math.max(1, parseInt(e.target.value) || 1); render(); });
+  $("#speed").addEventListener("change", (e) => setSpeed(e.target.checked));
   $("#btn-add").addEventListener("click", () => openEditor());
 
   $("#tabs").addEventListener("click", (e) => {
@@ -399,9 +431,11 @@ function bindEvents() {
     const btn = e.target.closest("[data-act]");
     if (!btn) return;
     const item = Store.get(btn.closest(".card").dataset.id);
-    if (btn.dataset.act === "edit") openEditor(item);
-    if (btn.dataset.act === "delete" && confirm(`Xoá "${item.name}"?`)) { Store.remove(item.id); render(); }
-    if (btn.dataset.act === "copy") {
+    const act = btn.dataset.act;
+    if (act === "edit") openEditor(item);
+    if (act === "craft") { Craft.add(item.id); toast(`🛠 +1 ${item.name} vào Craft`); }
+    if (act === "delete" && confirm(`Xoá "${item.name}"?`)) { Store.remove(item.id); render(); }
+    if (act === "copy") {
       try { await navigator.clipboard.writeText(item.hash); toast("Đã copy hash"); }
       catch { prompt("Copy hash:", item.hash); }
     }
@@ -410,25 +444,22 @@ function bindEvents() {
   // Form
   form.elements.type.innerHTML = Object.entries(CONFIG.types)
     .map(([k, v]) => `<option value="${k}">${v.icon} ${v.label}</option>`).join("");
+  form.elements.type.addEventListener("change", renderFormMaterials);
   form.addEventListener("click", (e) => {
     if (e.target.dataset.add) addRow(e.target.dataset.add);
     if (e.target.hasAttribute("data-remove")) e.target.closest(".row").remove();
   });
-  $("#fill-preset").addEventListener("click", () => {
-    const p = presetFor(form.elements.type.value, form.elements.level.value.trim());
-    if (p) setRows("materials", p);
-    else toast("Chưa có materials mặc định cho loại/level này");
-  });
   form.addEventListener("submit", (e) => { e.preventDefault(); saveEditor(); });
   $("#btn-cancel").addEventListener("click", () => dialog.close());
 
-  // Thêm bằng ảnh: chọn file / dán (Ctrl+V) / kéo thả
+  // Thêm bằng ảnh: nút dán clipboard / chọn file / Ctrl+V / kéo thả
+  $("#btn-paste").addEventListener("click", pasteFromClipboard);
   $("#file-image").addEventListener("change", (e) => {
     addFromImage(e.target.files[0]);
     e.target.value = "";
   });
   document.addEventListener("paste", (e) => {
-    if (dialog.open && e.target.closest?.("input, textarea")) return;
+    if (e.target.closest?.("input, textarea")) return;
     const file = [...(e.clipboardData?.files || [])].find((f) => f.type.startsWith("image/"));
     if (file) { e.preventDefault(); addFromImage(file); }
   });

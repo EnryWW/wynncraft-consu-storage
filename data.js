@@ -1,30 +1,28 @@
 // ==========================================================
-//  DỮ LIỆU CONSUMABLES
+//  DỮ LIỆU CONSU (consumable)
 //  Sửa trực tiếp file này, hoặc dùng nút "Xuất data.js" trên web
 //  rồi chép file tải về đè lên file này.
 //
-//  materialPresets: materials mặc định theo level + loại
-//                   (dùng để tự điền khi thêm consumable mới)
-//  consumables:     danh sách consumable đã lưu
-//    - tier: số sao của material (1-3)
+//  materials:   materials CỐ ĐỊNH theo loại — mọi consu cùng loại dùng chung
+//                 (tier = số sao 1-3)
+//  consumables: danh sách consu đã lưu
 //    - effects: min/max giống bảng trên WynnBuilder, unit tuỳ chọn ("%", "/3s"...)
+//    - duration: tính bằng giây, dạng "min-max"
 // ==========================================================
 window.WYNN_DATA = {
-  materialPresets: {
-    "117-119": {
-      food: [
-        { name: "Mahseer Meat", qty: 14, tier: 1 },
-        { name: "Heather Grains", qty: 7, tier: 1 }
-      ],
-      potion: [
-        { name: "Mahseer Oil", qty: 7, tier: 1 },
-        { name: "Heather Grains", qty: 14, tier: 1 }
-      ],
-      scroll: [
-        { name: "Mahseer Oil", qty: 7, tier: 1 },
-        { name: "Redwood Paper", qty: 7, tier: 1 }
-      ]
-    }
+  materials: {
+    food: [
+      { name: "Mahseer Meat", qty: 14, tier: 1 },
+      { name: "Heather Grains", qty: 7, tier: 1 }
+    ],
+    potion: [
+      { name: "Mahseer Oil", qty: 7, tier: 1 },
+      { name: "Heather Grains", qty: 14, tier: 1 }
+    ],
+    scroll: [
+      { name: "Mahseer Oil", qty: 7, tier: 1 },
+      { name: "Redwood Paper", qty: 7, tier: 1 }
+    ]
   },
 
   consumables: [
@@ -33,10 +31,6 @@ window.WYNN_DATA = {
       name: "Def/Agi",
       type: "potion",
       level: "117-119",
-      materials: [
-        { name: "Mahseer Oil", qty: 7, tier: 1 },
-        { name: "Heather Grains", qty: 14, tier: 1 }
-      ],
       ingredients: [
         { name: "Rock-Hard Beak", qty: 5 },
         { name: "Oddly Untouched Marshmallow", qty: 1 }

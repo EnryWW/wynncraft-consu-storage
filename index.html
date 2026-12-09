@@ -3,27 +3,26 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Wynn Consumables</title>
+  <title>Wynn Consu</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <!-- Thanh trên: tìm kiếm + Speed + số lần craft + nút thêm -->
+  <!-- Thanh trên -->
   <header class="topbar">
-    <h1><span class="logo">⚗️</span> Wynn Consumables</h1>
+    <h1><span class="logo">⚗️</span> Wynn Consu</h1>
     <div class="controls">
       <input id="search" type="search" placeholder="Tìm tên, ingredient, stat…">
       <label class="toggle" title="Speed: materials giảm một nửa, ingredients giữ nguyên">
         <input type="checkbox" id="speed"><span>⚡ Speed</span>
       </label>
-      <label class="crafts" title="Nhân số lượng theo số lần craft">
-        × <input type="number" id="crafts" min="1" value="1"> craft
-      </label>
-      <label class="btn" title="Chọn ảnh, hoặc Ctrl+V / kéo thả ảnh vào trang">
-        📷 Thêm bằng ảnh<input type="file" id="file-image" accept="image/*" hidden>
-      </label>
+      <button id="btn-craft" class="btn craft-btn">🛠 Craft <span id="craft-count" class="count" hidden></span></button>
+      <div class="btn-group" title="Thêm consu bằng ảnh chụp WynnBuilder">
+        <button id="btn-paste" class="btn">📋 Dán ảnh</button>
+        <label class="btn" title="Chọn file ảnh">📁<input type="file" id="file-image" accept="image/*" hidden></label>
+      </div>
       <button id="btn-add" class="btn primary">+ Thêm</button>
     </div>
   </header>
@@ -33,7 +32,7 @@
   <main>
     <details id="presets" class="presets"></details>
     <section id="list" class="grid"></section>
-    <p id="empty" class="empty" hidden>Không có consumable nào khớp.</p>
+    <p id="empty" class="empty" hidden>Không có consu nào khớp.</p>
   </main>
 
   <!-- Thanh dưới: sao lưu dữ liệu -->
@@ -46,12 +45,12 @@
   <!-- Form thêm / sửa -->
   <dialog id="editor">
     <form id="editor-form">
-      <h2 id="editor-title">Thêm consumable</h2>
+      <h2 id="editor-title">Thêm consu</h2>
 
       <!-- Chỉ hiện khi thêm bằng ảnh -->
       <div id="ocr-box" class="ocr-box" hidden>
         <img id="ocr-img" alt="Ảnh vừa đọc">
-        <p>⚠️ Dữ liệu được đọc tự động, hãy so lại với ảnh (nhất là <b>số sao</b> materials và <b>hash</b>) rồi đặt tên.</p>
+        <p>⚠️ Dữ liệu được đọc tự động, hãy so lại với ảnh (nhất là <b>tên ingredient</b> và <b>hash</b>) rồi đặt tên.</p>
         <details><summary>Chữ đọc được từ ảnh</summary><pre id="ocr-text"></pre></details>
       </div>
 
@@ -65,22 +64,20 @@
       </div>
 
       <fieldset>
-        <legend>Hiệu ứng</legend>
-        <div class="rows" data-rows="effects"></div>
-        <button type="button" class="btn small" data-add="effects">+ Hiệu ứng</button>
-      </fieldset>
-
-      <fieldset>
-        <legend>Materials</legend>
-        <div class="rows" data-rows="materials"></div>
-        <button type="button" class="btn small" data-add="materials">+ Material</button>
-        <button type="button" class="btn small" id="fill-preset">Lấy mặc định theo loại + level</button>
+        <legend>Materials <small class="muted">(cố định theo loại)</small></legend>
+        <ul id="form-materials" class="plain"></ul>
       </fieldset>
 
       <fieldset>
         <legend>Ingredients</legend>
         <div class="rows" data-rows="ingredients"></div>
         <button type="button" class="btn small" data-add="ingredients">+ Ingredient</button>
+      </fieldset>
+
+      <fieldset>
+        <legend>Hiệu ứng</legend>
+        <div class="rows" data-rows="effects"></div>
+        <button type="button" class="btn small" data-add="effects">+ Hiệu ứng</button>
       </fieldset>
 
       <label>Ghi chú <textarea name="note" rows="2"></textarea></label>
@@ -92,12 +89,46 @@
     </form>
   </dialog>
 
-  <div id="toast" class="toast"></div>
+  <!-- Hộp thoại Craft (craft.js) -->
+  <dialog id="craft" class="craft-dialog">
+    <header class="craft-head">
+      <h2>🛠 Craft</h2>
+      <label class="toggle" title="Speed: materials giảm một nửa">
+        <input type="checkbox" id="craft-speed"><span>⚡ Speed</span>
+      </label>
+      <button class="icon-btn close" id="craft-close" title="Đóng">✕</button>
+    </header>
+
+    <div class="craft-body">
+      <!-- Cột trái: chọn consu -->
+      <section class="picker">
+        <h3>Thêm consu</h3>
+        <input id="craft-search" type="search" placeholder="🔍 Tìm consu… (Enter để thêm)">
+        <ul id="craft-options" class="options"></ul>
+      </section>
+
+      <!-- Cột phải: đã chọn + tổng -->
+      <section class="craft-right">
+        <h3>Đã chọn <small id="craft-summary" class="muted"></small></h3>
+        <ul id="craft-list" class="sel-list"></ul>
+        <p id="craft-empty" class="empty small">Chưa chọn consu nào, hãy bấm vào danh sách bên trái.</p>
+
+        <div id="craft-totals" class="totals"></div>
+      </section>
+    </div>
+
+    <footer class="craft-foot">
+      <button class="btn danger" id="craft-clear">🗑 Xoá hết</button>
+      <button class="btn primary" id="craft-copy">📋 Copy danh sách</button>
+    </footer>
+  </dialog>
 
   <div id="drop-hint" class="drop-hint">📷 Thả ảnh vào đây</div>
+  <div id="toast" class="toast"></div>
 
   <script src="data.js"></script>
   <script src="ocr.js"></script>
   <script src="app.js"></script>
+  <script src="craft.js"></script>
 </body>
 </html>
